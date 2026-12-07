@@ -5,14 +5,14 @@ from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
 
 def _scores(text: str, analyzer: SentimentIntensityAnalyzer) -> dict:
     """Returns a VADER four-score for a single text"""
-    if not text or not str(text).strip():
+    if pd.isna(text) or not str(text).strip():
         return {"neg": None, "neu": None, "pos": None, "compound": None}
     return analyzer.polarity_scores(str(text))
 
 
 def classify(compound) -> str:
     """Return the sentiment label based on the compound value"""
-    if compound is None:
+    if pd.isna(compound):
         return "N/A"
     if compound >= 0.05:
         return "Positive"

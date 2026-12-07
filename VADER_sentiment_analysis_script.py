@@ -1,165 +1,47 @@
-import os
+"""Score English CSV/XLSX/XLS text with VADER; importing this file performs no I/O."""
+import argparse
+from pathlib import Path
+
 import pandas as pd
-from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
+from VADER.VADER_Script.loader import load_input
+from VADER.VADER_Script.sentiment import run_vader
 
-
-
-INPUT_FILE = "KIRUNA_DATA.xlsx"    
+INPUT_FILE = "KIRUNA_DATA.xlsx"
 OUTPUT_FILE = "KIRUNA_VADER_RESULTS.xlsx"
-
 TEXT_COLUMN = "CONTENT"
 
-# standard VADER compound-score thresholds
-POSITIVE_THRESHOLD = 0.05
-NEGATIVE_THRESHOLD = -0.05
 
-
-# load
-def load_data(file_path):
-    extension = os.path.splitext(file_path)[1].lower()
-
-    if extension == ".csv":
-        df = pd.read_csv(file_path)
-
-    elif extension in [".xlsx", ".xls"]:
-        df = pd.read_excel(file_path)
-
+def analyze_file(input_file, output_file, text_column=TEXT_COLUMN):
+    source, target = Path(input_file), Path(output_file)
+    if source.resolve() == target.resolve():
+        raise ValueError("Input and output files must be different.")
+    if target.suffix.lower() not in {".csv", ".xlsx"}:
+        raise ValueError("Output must be CSV or XLSX.")
+    df = load_input(source)
+    if text_column not in df.columns:
+        raise ValueError(f"Missing text column: {text_column}")
+    scored = run_vader(pd.DataFrame({"text_for_vader": df[text_column]}, index=df.index))
+    columns = ["vader_neg", "vader_neu", "vader_pos", "vader_compound", "sentiment_label"]
+    result = df.drop(columns=[c for c in columns + ["sentiment"] if c in df.columns]).join(scored[columns])
+    result = result.rename(columns={"sentiment_label": "sentiment"})
+    result["sentiment"] = result["sentiment"].replace("N/A", "Unknown")
+    if target.suffix.lower() == ".csv":
+        result.to_csv(target, index=False, encoding="utf-8-sig")
     else:
-        raise ValueError(
-            "Unsupported file format. Please use CSV, XLSX, or XLS."
-        )
-
-    return df
-
-
-df = load_data(INPUT_FILE)
+        result.to_excel(target, index=False)
+    print(result["sentiment"].value_counts(dropna=False).to_string())
+    print(f"Saved: {target}")
+    return result
 
 
-# check if the specified text column exists in the dataset
-
-if TEXT_COLUMN not in df.columns:
-    raise ValueError(
-        f"Column '{TEXT_COLUMN}' not found in the dataset.\n"
-        f"Available columns: {list(df.columns)}"
-    )
-
-
-# initialize VADER
-analyzer = SentimentIntensityAnalyzer()
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", default=INPUT_FILE)
+    parser.add_argument("--output", default=OUTPUT_FILE)
+    parser.add_argument("--column", default=TEXT_COLUMN)
+    args = parser.parse_args()
+    analyze_file(args.input, args.output, args.column)
 
 
-
-# sentiment analysis function
-
-def analyze_sentiment(text):
-    # Handle missing or empty values
-    if pd.isna(text):
-        return pd.Series({
-            "vader_neg": None,
-            "vader_neu": None,
-            "vader_pos": None,
-            "vader_compound": None,
-            "sentiment": "Unknown"
-        })
-
-    text = str(text).strip()
-
-    if text == "":
-        return pd.Series({
-            "vader_neg": None,
-            "vader_neu": None,
-            "vader_pos": None,
-            "vader_compound": None,
-            "sentiment": "Unknown"
-        })
-
-    # run VADER
-    scores = analyzer.polarity_scores(text)
-
-    compound = scores["compound"]
-
-    # standard VADER classification
-    if compound >= POSITIVE_THRESHOLD:
-        sentiment = "Positive"
-
-    elif compound <= NEGATIVE_THRESHOLD:
-        sentiment = "Negative"
-
-    else:
-        sentiment = "Neutral"
-
-    return pd.Series({
-        "vader_neg": scores["neg"],
-        "vader_neu": scores["neu"],
-        "vader_pos": scores["pos"],
-        "vader_compound": compound,
-        "sentiment": sentiment
-    })
-
-
-
-# apply sentiment analysis to the dataset
-sentiment_results = df[TEXT_COLUMN].apply(analyze_sentiment)
-
-df = pd.concat(
-    [df, sentiment_results],
-    axis=1
-)
-
-
-
-# summary
-print("VADER SENTIMENT DISTRIBUTION")
-print(
-    df["sentiment"]
-    .value_counts(dropna=False)
-)
-
-
-
-print("VADER SENTIMENT PERCENTAGES")
-percentages = (
-    df["sentiment"]
-    .value_counts(normalize=True, dropna=False)
-    .mul(100)
-    .round(2)
-)
-
-print(percentages)
-
-
-print("COMPOUND SCORE SUMMARY")
-
-print(
-    df["vader_compound"]
-    .describe()
-)
-
-
-
-# save results
-extension = os.path.splitext(OUTPUT_FILE)[1].lower()
-
-if extension == ".csv":
-    df.to_csv(
-        OUTPUT_FILE,
-        index=False,
-        encoding="utf-8-sig"
-    )
-
-elif extension in [".xlsx", ".xls"]:
-    df.to_excel(
-        OUTPUT_FILE,
-        index=False
-    )
-
-else:
-    raise ValueError(
-        "Output file must be CSV, XLSX, or XLS."
-    )
-
-
-print(
-    f"\nAnalysis complete.\n"
-    f"Results saved to: {OUTPUT_FILE}"
-)
+if __name__ == "__main__":
+    main()

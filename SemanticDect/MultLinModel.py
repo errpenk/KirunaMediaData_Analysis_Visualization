@@ -1,21 +1,28 @@
-#Massive semantic search
-import pandas as pd
-from sentence_transformers import SentenceTransformer, util
+"""Standalone example; no work is performed on import."""
 
-model = SentenceTransformer("paraphrase-multilingual-MiniLM-L12-v2")  # Multilingual model
+def main():
+    #Massive semantic search
+    import pandas as pd
+    from sentence_transformers import SentenceTransformer, util
 
-df = pd.read_excel("EXAMPLE.xlsx")
+    model = SentenceTransformer("paraphrase-multilingual-MiniLM-L12-v2")  # Multilingual model
 
-# Batch encoding (batch_size controls memory usage)
-embeddings = model.encode(
-    df["content"].tolist(),
-    batch_size=64,
-    show_progress_bar=True,
-    convert_to_tensor=True
-)
+    df = pd.read_excel("EXAMPLE.xlsx")
 
-print(f"Embedding shape: {embeddings.shape}")
+    # Batch encoding (batch_size controls memory usage)
+    embeddings = model.encode(
+        df["content"].tolist(),
+        batch_size=64,
+        show_progress_bar=True,
+        convert_to_tensor=True
+    )
 
-# Save
-import numpy as np
-np.save("embeddings.npy", embeddings.cpu().numpy())
+    print(f"Embedding shape: {embeddings.shape}")
+
+    # Save
+    import numpy as np
+    np.save("embeddings.npy", embeddings.cpu().numpy())
+
+
+if __name__ == "__main__":
+    main()

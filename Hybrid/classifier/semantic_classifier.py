@@ -25,25 +25,27 @@ import numpy as np
 import pandas as pd
 from typing import List, Tuple
 
-from kiruna_classifier import config
+from . import config
 
 
 # ---------------------------------------------------------------------------
 # Module-level model cache (lazy-loaded on first use)
 # ---------------------------------------------------------------------------
 _model = None
+_model_name = None
 
 
-def _get_model():
+def _get_model(cfg=config):
     """
     Return the cached SentenceTransformer model, loading it on first call.
     The model file is downloaded once and then stored in the local cache.
     """
-    global _model
-    if _model is None:
+    global _model, _model_name
+    if _model is None or _model_name != cfg.SEMANTIC_MODEL:
         from sentence_transformers import SentenceTransformer
-        print(f"[Semantic] Loading model '{config.SEMANTIC_MODEL}' (downloaded on first run)…")
-        _model = SentenceTransformer(config.SEMANTIC_MODEL)
+        print(f"[Semantic] Loading model '{cfg.SEMANTIC_MODEL}' (downloaded on first run)…")
+        _model = SentenceTransformer(cfg.SEMANTIC_MODEL)
+        _model_name = cfg.SEMANTIC_MODEL
     return _model
 
 
@@ -51,7 +53,7 @@ def _get_model():
 # Core similarity computation
 # ---------------------------------------------------------------------------
 
-def score_texts(texts: List[str]) -> List[Tuple[float, str]]:
+def score_texts(texts: List[str], cfg=config) -> List[Tuple[float, str]]:
     """
     Compute the best anchor similarity for each text.
 
@@ -63,13 +65,15 @@ def score_texts(texts: List[str]) -> List[Tuple[float, str]]:
     -------
     List of (best_cosine_score, topic_label) tuples, one per input text.
     """
+    if not texts:
+        return []
     from sentence_transformers import util
 
-    model = _get_model()
+    model = _get_model(cfg)
 
     # Encode anchor phrases — these stay fixed for the whole run
     anchor_embeddings = model.encode(
-        config.SEMANTIC_ANCHORS,
+        cfg.SEMANTIC_ANCHORS,
         convert_to_tensor=True,
         show_progress_bar=False,
     )
@@ -88,7 +92,7 @@ def score_texts(texts: List[str]) -> List[Tuple[float, str]]:
     for row in cos_scores:
         best_idx   = int(np.argmax(row))
         best_score = float(row[best_idx])
-        best_topic = config.ANCHOR_TOPIC_MAP[best_idx]
+        best_topic = cfg.ANCHOR_TOPIC_MAP[best_idx]
         results.append((best_score, best_topic))
 
     return results
@@ -98,7 +102,7 @@ def score_texts(texts: List[str]) -> List[Tuple[float, str]]:
 # DataFrame-level classification
 # ---------------------------------------------------------------------------
 
-def classify(df: pd.DataFrame, threshold: float | None = None) -> pd.DataFrame:
+def classify(df: pd.DataFrame, threshold: float | None = None, cfg=config) -> pd.DataFrame:
     """
     Add Kiruna_Related, Kiruna_Topic, Kiruna_Score, and Semantic_Score columns
     to the DataFrame using purely local semantic similarity.
@@ -106,15 +110,15 @@ def classify(df: pd.DataFrame, threshold: float | None = None) -> pd.DataFrame:
     Parameters
     ----------
     df        : cleaned DataFrame with a CONTENT column
-    threshold : override config.SEMANTIC_THRESHOLD for this call
+    threshold : override cfg.SEMANTIC_THRESHOLD for this call
     """
     if threshold is None:
-        threshold = config.SEMANTIC_THRESHOLD
+        threshold = cfg.SEMANTIC_THRESHOLD
 
     print(f"\n[Semantic] Classifying {len(df)} comments (threshold={threshold})…")
 
     texts   = df["CONTENT"].tolist()
-    results = score_texts(texts)
+    results = score_texts(texts, cfg)
 
     df = df.copy()
     df["Semantic_Score"] = [r[0] for r in results]
@@ -125,7 +129,7 @@ def classify(df: pd.DataFrame, threshold: float | None = None) -> pd.DataFrame:
         r[1] if r[0] >= threshold else "Irrelevant" for r in results
     ]
     df["Kiruna_Score"] = (
-        df["Kiruna_Topic"].map(config.TOPIC_SCORE_MAP).fillna(0).astype(int)
+        df["Kiruna_Topic"].map(cfg.TOPIC_SCORE_MAP).fillna(0).astype(int)
     )
 
     related_count = (df["Kiruna_Related"] == "Yes").sum()

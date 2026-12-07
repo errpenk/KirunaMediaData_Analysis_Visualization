@@ -1,5 +1,5 @@
 import argparse
-from pipeline import load_data, run_pipeline, save_data, print_report
+from Pipeline import load_data, run_pipeline, save_data, print_report
 
 
 def parse_args():

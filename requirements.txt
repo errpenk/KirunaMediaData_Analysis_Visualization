@@ -1,0 +1,8 @@
+pandas
+numpy
+openpyxl
+xlrd
+langdetect
+vaderSentiment
+deep-translator
+tqdm

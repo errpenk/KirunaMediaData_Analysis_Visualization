@@ -30,6 +30,8 @@ def load_and_clean(file_path: str, sheet_name: str = "reply data") -> Tuple[pd.D
     deleted_rows : List of dicts recording every removed row with its reason.
     """
     df = pd.read_excel(file_path, sheet_name=sheet_name)
+    if "CONTENT" not in df.columns:
+        raise ValueError("Missing text column: CONTENT")
     df["CONTENT"] = df["CONTENT"].fillna("").astype(str)
 
     original_count = len(df)
@@ -92,6 +94,8 @@ def _record(deleted_rows: List[Dict], row_num: int, reason: str, content: str) -
 
 def _is_empty_or_punctuation_only(content: str) -> bool:
     """Return True if the string is blank or contains only punctuation/whitespace."""
+    if re.search(r":\(|:\)|:D|xD", content):
+        return False
     if not content or content.strip() == "":
         return True
     # Strip all non-word characters; if nothing remains, it was punctuation only

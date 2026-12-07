@@ -1,10 +1,17 @@
-# short using
-from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
+"""Standalone example; no work is performed on import."""
 
-analyzer = SentimentIntensityAnalyzer()
+def main():
+    # short using
+    from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
 
-text = "Kiruna's relocation is an incredible feat of urban planning!"
-result = analyzer.polarity_scores(text)
+    analyzer = SentimentIntensityAnalyzer()
 
-print(f"Text: {text}")
-print(f"Result : {result}")
+    text = "Kiruna's relocation is an incredible feat of urban planning!"
+    result = analyzer.polarity_scores(text)
+
+    print(f"Text: {text}")
+    print(f"Result : {result}")
+
+
+if __name__ == "__main__":
+    main()

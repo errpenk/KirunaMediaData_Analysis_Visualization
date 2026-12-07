@@ -4,11 +4,10 @@ import re
 import pandas as pd
 from typing import Tuple, List
 
-from config import (
+from PostConfig import (
     KIRUNA_DIRECT,
     INDIRECT_KEYWORDS,
     EXCLUSION_PATTERNS,
-    CORE_CATEGORIES,
 )
 
 
@@ -29,7 +28,7 @@ def preprocess_text(*fields) -> str:
 # Classifier
 
 def check_exclusions(text: str) -> bool:
-    """Exclusion Detection: 
+    """Exclusion Detection:
       Hitting any pattern: Classified as 0-Irrelevant"""
     for pattern in EXCLUSION_PATTERNS:
         if re.search(pattern, text, re.IGNORECASE):
@@ -65,10 +64,7 @@ def compute_confidence(matched_cats: List[str]) -> float:
     """
     Confidence score is calculated based on the overlap between the number of hit categories and the core categories.
     """
-    core_hits = len(set(matched_cats) & CORE_CATEGORIES)
-    other_hits = len(matched_cats) - core_hits
-    score = 0.60 + 0.10 * core_hits + 0.03 * other_hits
-    return round(min(score, 0.95), 2)
+    return round(min(0.85 + 0.05 * len(matched_cats), 0.95), 2)
 
 
 # Main classification function
@@ -86,11 +82,11 @@ def classify_post(title, body=None) -> Tuple[int, str, float]:
     - 0 Irrelevant → Delete
     """
     # Empty title
-    if pd.isna(title):
-        return 0, 'Empty title', 0.95
-
     # Merge title and body text
     combined = preprocess_text(title, body) if body is not None else preprocess_text(title)
+
+    if not combined:
+        return 0, "Empty title and body", 0.95
 
     # Prioritize exclusion
     if check_exclusions(combined):

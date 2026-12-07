@@ -2,7 +2,7 @@
 # Data loading, cleaning, and export
 
 import pandas as pd
-from classifier import classify
+from Classifier import classify
 
 
 
@@ -67,10 +67,10 @@ def print_report(df_orig, df_class1, df_class2, df_deleted):
     kept = len(df_class1) + len(df_class2)
     print("\n" + "=" * 60)
     print(f"Total posts: {total:>6,}")
-    print(f"Classification 1: {len(df_class1):>6,}  ({len(df_class1)/total*100:.1f}%)")
-    print(f"Classification 2: {len(df_class2):>6,}  ({len(df_class2)/total*100:.1f}%)")
-    print(f"Kept (1 + 2) : {kept:>6,}  ({kept/total*100:.1f}%)")
-    print(f"Deleted (0) : {len(df_deleted):>6,}  ({len(df_deleted)/total*100:.1f}%)")
+    print(f"Classification 1: {len(df_class1):>6,}  ({len(df_class1)/max(total,1)*100:.1f}%)")
+    print(f"Classification 2: {len(df_class2):>6,}  ({len(df_class2)/max(total,1)*100:.1f}%)")
+    print(f"Kept (1 + 2) : {kept:>6,}  ({kept/max(total,1)*100:.1f}%)")
+    print(f"Deleted (0) : {len(df_deleted):>6,}  ({len(df_deleted)/max(total,1)*100:.1f}%)")
     print("=" * 60)
 
     print("\nDeletion breakdown")

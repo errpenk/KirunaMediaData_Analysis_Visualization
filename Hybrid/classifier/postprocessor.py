@@ -17,8 +17,8 @@ Dependencies
 
 import pandas as pd
 
-from kiruna_classifier import config
-from kiruna_classifier.cleaner import is_advertisement
+from . import config
+from .cleaner import is_advertisement
 
 
 # ---------------------------------------------------------------------------
@@ -36,7 +36,8 @@ def detect_languages(df: pd.DataFrame) -> pd.DataFrame:
     column is not added, so the pipeline continues unaffected.
     """
     try:
-        from langdetect import detect, LangDetectException
+        from langdetect import detect, LangDetectException, DetectorFactory
+        DetectorFactory.seed = 0
     except ImportError:
         print(
             "[PostProcessor] langdetect not installed — skipping language detection.\n"
@@ -60,14 +61,14 @@ def detect_languages(df: pd.DataFrame) -> pd.DataFrame:
 # 2. High-value tagging
 # ---------------------------------------------------------------------------
 
-def tag_high_value(df: pd.DataFrame) -> pd.DataFrame:
+def tag_high_value(df: pd.DataFrame, cfg=config) -> pd.DataFrame:
     """
     Mark each comment as High_Value = "Yes" if its Kiruna_Score meets or
-    exceeds the configured threshold (config.HIGH_VALUE_THRESHOLD).
+    exceeds the configured threshold (cfg.HIGH_VALUE_THRESHOLD).
     """
     df = df.copy()
     df["High_Value"] = df["Kiruna_Score"].apply(
-        lambda score: "Yes" if score >= config.HIGH_VALUE_THRESHOLD else "No"
+        lambda score: "Yes" if score >= cfg.HIGH_VALUE_THRESHOLD else "No"
     )
     return df
 

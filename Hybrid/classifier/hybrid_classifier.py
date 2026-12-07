@@ -9,12 +9,12 @@ the best balance of accuracy and cost.
 import pandas as pd
 from typing import List
 
-from kiruna_classifier import config
-from kiruna_classifier import semantic_classifier
-from kiruna_classifier import llm_classifier
+from . import config
+from . import semantic_classifier
+from . import llm_classifier
 
 
-def classify(df: pd.DataFrame) -> pd.DataFrame:
+def classify(df: pd.DataFrame, cfg=config) -> pd.DataFrame:
     """
     Run the full hybrid classification pipeline on a cleaned DataFrame.
 
@@ -27,15 +27,17 @@ def classify(df: pd.DataFrame) -> pd.DataFrame:
     DataFrame with Kiruna_Related, Kiruna_Topic, Kiruna_Score, Semantic_Score,
     and LLM_Reason columns populated for every row.
     """
-    low_thresh  = config.SEMANTIC_THRESHOLD
-    high_thresh = config.HYBRID_HIGH_THRESHOLD
-    api_key     = config.ANTHROPIC_API_KEY
+    low_thresh  = cfg.SEMANTIC_THRESHOLD
+    high_thresh = cfg.HYBRID_HIGH_THRESHOLD
+    api_key     = cfg.ANTHROPIC_API_KEY
+    if not 0 <= low_thresh <= high_thresh <= 1:
+        raise ValueError("Hybrid thresholds must satisfy 0 <= low <= high <= 1.")
 
     # ── Step 1: semantic pre-scoring ───────────────────────────────────────
     print("\n[Hybrid] Step 1/2 — Semantic pre-scoring…")
 
     texts   = df["CONTENT"].tolist()
-    results = semantic_classifier.score_texts(texts)
+    results = semantic_classifier.score_texts(texts, cfg)
 
     df = df.copy()
     df["Semantic_Score"] = [r[0] for r in results]
@@ -64,7 +66,7 @@ def classify(df: pd.DataFrame) -> pd.DataFrame:
         topic = df.at[idx, "Semantic_Topic"]
         df.at[idx, "Kiruna_Related"] = "Yes"
         df.at[idx, "Kiruna_Topic"]   = topic
-        df.at[idx, "Kiruna_Score"]   = config.TOPIC_SCORE_MAP.get(topic, 0)
+        df.at[idx, "Kiruna_Score"]   = cfg.TOPIC_SCORE_MAP.get(topic, 0)
 
     for idx in high_conf_irr:
         df.at[idx, "Kiruna_Related"] = "No"
@@ -76,7 +78,7 @@ def classify(df: pd.DataFrame) -> pd.DataFrame:
         print("[Hybrid] No uncertain cases — skipping LLM step.")
         return df
 
-    if api_key == "YOUR_API_KEY_HERE":
+    if not api_key or api_key == "YOUR_API_KEY_HERE":
         # No API key provided: fall back to accepting the semantic verdict
         print(
             "[Hybrid] ANTHROPIC_API_KEY not set. "
@@ -86,10 +88,10 @@ def classify(df: pd.DataFrame) -> pd.DataFrame:
             topic = df.at[idx, "Semantic_Topic"]
             df.at[idx, "Kiruna_Related"] = "Yes"
             df.at[idx, "Kiruna_Topic"]   = topic
-            df.at[idx, "Kiruna_Score"]   = config.TOPIC_SCORE_MAP.get(topic, 0)
+            df.at[idx, "Kiruna_Score"]   = cfg.TOPIC_SCORE_MAP.get(topic, 0)
         return df
 
     print("\n[Hybrid] Step 2/2 — LLM refinement of uncertain cases…")
-    df = llm_classifier.classify(df, indices=uncertain)
+    df = llm_classifier.classify(df, indices=uncertain, cfg=cfg)
 
     return df

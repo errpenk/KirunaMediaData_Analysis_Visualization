@@ -16,10 +16,10 @@ Pipeline steps
 
 import pandas as pd
 
-from kiruna_classifier import config
-from kiruna_classifier import cleaner
-from kiruna_classifier import postprocessor
-from kiruna_classifier import reporter
+from . import config
+from . import cleaner
+from . import postprocessor
+from . import reporter
 
 
 def run(cfg=None) -> pd.DataFrame:
@@ -28,7 +28,7 @@ def run(cfg=None) -> pd.DataFrame:
 
     Parameters
     ----------
-    cfg : module reference (defaults to kiruna_classifier.config).
+    cfg : module reference (defaults to Hybrid.classifier.config).
           Useful for testing with a patched config object.
 
     Returns
@@ -38,6 +38,11 @@ def run(cfg=None) -> pd.DataFrame:
     if cfg is None:
         cfg = config
 
+    if cfg.MODE.lower() not in {"semantic", "llm", "hybrid"}:
+        raise ValueError("MODE must be semantic, llm, or hybrid.")
+    from pathlib import Path
+    if Path(cfg.INPUT_FILE).resolve() == Path(cfg.OUTPUT_FILE).resolve():
+        raise ValueError("Input and output files must be different.")
     _print_header(cfg)
 
     # ── Step 1: Load and clean ────────────────────────────────────────────
@@ -50,16 +55,16 @@ def run(cfg=None) -> pd.DataFrame:
     mode = cfg.MODE.lower()
 
     if mode == "semantic":
-        from kiruna_classifier import semantic_classifier
-        df = semantic_classifier.classify(df)
+        from . import semantic_classifier
+        df = semantic_classifier.classify(df, cfg=cfg)
 
     elif mode == "llm":
-        from kiruna_classifier import llm_classifier
-        df = llm_classifier.classify(df)
+        from . import llm_classifier
+        df = llm_classifier.classify(df, cfg=cfg)
 
     elif mode == "hybrid":
-        from kiruna_classifier import hybrid_classifier
-        df = hybrid_classifier.classify(df)
+        from . import hybrid_classifier
+        df = hybrid_classifier.classify(df, cfg=cfg)
 
     else:
         raise ValueError(
@@ -68,7 +73,7 @@ def run(cfg=None) -> pd.DataFrame:
         )
 
     # ── Step 4: High-value tagging ────────────────────────────────────────
-    df = postprocessor.tag_high_value(df)
+    df = postprocessor.tag_high_value(df, cfg=cfg)
 
     # ── Step 5: Deletion recommendations ─────────────────────────────────
     df = postprocessor.add_deletion_recommendations(df)

@@ -1,8 +1,8 @@
 # Main processing flow: Read → Classify → Report → Save
 
 import pandas as pd
-from classifier import classify_post
-from config import INPUT_FILE, OUTPUT_FILE, SHEET_NAME, TITLE_COL, BODY_COL
+from Classifier import classify_post
+from PostConfig import INPUT_FILE, OUTPUT_FILE, SHEET_NAME, TITLE_COL, BODY_COL
 
 
 # Load
@@ -61,9 +61,9 @@ def generate_report(df: pd.DataFrame) -> dict:
         'unrelated': unrelated,
         'to_keep': to_keep,
         'to_delete': to_delete,
-        'direct_pct': direct / total * 100,
-        'indirect_pct': indirect / total * 100,
-        'unrelated_pct': unrelated / total * 100,
+        'direct_pct': direct / max(total,1) * 100,
+        'indirect_pct': indirect / max(total,1) * 100,
+        'unrelated_pct': unrelated / max(total,1) * 100,
         'avg_confidence': df['Confidence'].mean(),
     }
 

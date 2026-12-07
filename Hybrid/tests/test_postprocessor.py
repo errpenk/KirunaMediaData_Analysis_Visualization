@@ -1,7 +1,7 @@
 """
 tests/test_postprocessor.py
 ----------------------------
-Unit tests for kiruna_classifier.postprocessor.
+Unit tests for Hybrid.classifier.postprocessor.
 
 Run with:
     pytest tests/test_postprocessor.py -v
@@ -9,7 +9,7 @@ Run with:
 
 import pandas as pd
 import pytest
-from kiruna_classifier.postprocessor import tag_high_value, add_deletion_recommendations
+from Hybrid.classifier.postprocessor import tag_high_value, add_deletion_recommendations
 
 
 def _make_df(scores, contents=None):

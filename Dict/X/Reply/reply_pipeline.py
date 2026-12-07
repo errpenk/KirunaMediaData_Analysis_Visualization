@@ -4,7 +4,7 @@
 import pandas as pd
 from collections import Counter
 from reply_classifier import classify_reply
-from reply_keywords import KEEP_SCORE_THRESHOLD
+from Keywords import KEEP_SCORE_THRESHOLD
 
 
 def load_data(file_path: str, sheet_name: str = "reply data") -> pd.DataFrame:
@@ -37,6 +37,9 @@ def run_pipeline(
         topics_list.append(", ".join(topics) if topics else "")
         reasons.append(reason)
 
+    if content_col not in df.columns:
+        raise ValueError(f"Missing text column: {content_col}")
+
     df = df.copy()
     df["Kiruna_Score"] = scores
     df["Keep_Delete"] = decisions
@@ -65,8 +68,8 @@ def print_report(df_orig: pd.DataFrame, df_kept: pd.DataFrame, df_deleted: pd.Da
 
     print("\n" + "=" * 60)
     print(f"Total replies: {total:>6,}")
-    print(f"Kept (score >= {KEEP_SCORE_THRESHOLD}): {n_kept:>6,}  ({n_kept/total * 100:.1f}%)")
-    print(f"Deleted (score < {KEEP_SCORE_THRESHOLD}): {n_del:>6,}  ({n_del/total * 100:.1f}%)")
+    print(f"Kept (score >= {KEEP_SCORE_THRESHOLD}): {n_kept:>6,}  ({n_kept/max(total,1) * 100:.1f}%)")
+    print(f"Deleted (score < {KEEP_SCORE_THRESHOLD}): {n_del:>6,}  ({n_del/max(total,1) * 100:.1f}%)")
     print("=" * 60)
 
     print("\n  Score distribution (kept)")

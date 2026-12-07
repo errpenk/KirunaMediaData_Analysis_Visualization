@@ -49,8 +49,11 @@ def run_pipeline(
         recs.append(rec)
         final_reasons.append(fin_r)
 
+    if content_col not in df.columns:
+        raise ValueError(f"Missing text column: {content_col}")
+
     df = df.copy()
-    df["_keep"] = keeps
+    df["_keep"] = pd.Series(keeps, index=df.index, dtype=bool)
     df["_initial_reason"] = initial_reasons
     df["Kiruna_Topic"] = topics
     df["Kiruna_Score"] = scores
@@ -85,8 +88,8 @@ def print_report(
 
     print("\n" + "=" * 60)
     print(f"Total replies: {total:>6,}")
-    print(f"After initial cleaning: {n_kept:>6,}  ({n_kept / total * 100:.1f}%)")
-    print(f"Removed in initial cleaning: {n_del:>6,}  ({n_del / total * 100:.1f}%)")
+    print(f"After initial cleaning: {n_kept:>6,}  ({n_kept / max(total,1) * 100:.1f}%)")
+    print(f"Removed in initial cleaning: {n_del:>6,}  ({n_del / max(total,1) * 100:.1f}%)")
     print("=" * 60)
 
     print("\n  Score distribution (kept rows)")

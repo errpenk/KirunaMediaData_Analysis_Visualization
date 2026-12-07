@@ -57,8 +57,8 @@ ANCHOR_TOPIC_MAP: list[str] = [
 # Plan B — LLM (Anthropic Claude)
 # ---------------------------------------------------------------------------
 # API key is read from the environment variable ANTHROPIC_API_KEY by default.
-# You can also paste the key directly here, but avoid committing it to git.
-ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "YOUR_API_KEY_HERE")
+# Keep API keys in the environment, never in this file.
+ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "").strip()
 
 # Claude model to use for classification calls.
 LLM_MODEL: str = "claude-sonnet-4-20250514"

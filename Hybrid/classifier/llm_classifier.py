@@ -18,7 +18,7 @@ import pandas as pd
 from typing import Dict, List, Optional
 from tqdm import tqdm
 
-from kiruna_classifier import config
+from . import config
 
 
 # ---------------------------------------------------------------------------
@@ -59,24 +59,44 @@ Classification rules:
 # API call (single batch)
 # ---------------------------------------------------------------------------
 
-def _call_api(batch_texts: List[str]) -> List[Dict]:
+def _parse_results(raw, count, cfg=config):
+    parsed = json.loads(raw)
+    if not isinstance(parsed, list) or len(parsed) != count:
+        raise ValueError("LLM response must contain one object per input row.")
+    for result in parsed:
+        if (not isinstance(result, dict) or type(result.get("related")) is not bool
+                or result.get("topic") not in cfg.TOPIC_SCORE_MAP
+                or not isinstance(result.get("reason"), str)):
+            raise ValueError("Invalid LLM classification fields.")
+        if not result["related"]:
+            result["topic"] = "Irrelevant"
+        elif result["topic"] == "Irrelevant":
+            raise ValueError("A related row must have a relevant topic.")
+    return parsed
+
+
+def _call_api(batch_texts: List[str], cfg=config) -> List[Dict]:
     """
     Send one batch of texts to Claude and return the parsed JSON result list.
 
     Retries up to LLM_MAX_RETRIES times with exponential backoff on failure.
-    Falls back to a list of Irrelevant dicts if all retries are exhausted.
+    Raises on exhausted retries so API failures cannot become research labels.
     """
+    if not cfg.ANTHROPIC_API_KEY or cfg.ANTHROPIC_API_KEY == "YOUR_API_KEY_HERE":
+        raise ValueError("Set ANTHROPIC_API_KEY before using LLM mode.")
+    if cfg.LLM_MAX_RETRIES < 1:
+        raise ValueError("LLM_MAX_RETRIES must be positive.")
     import anthropic
 
-    client   = anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY)
+    client   = anthropic.Anthropic(api_key=cfg.ANTHROPIC_API_KEY)
     numbered = "\n".join(f"{i + 1}. {t}" for i, t in enumerate(batch_texts))
     user_msg = f"Classify these {len(batch_texts)} Reddit comments:\n\n{numbered}"
 
-    for attempt in range(1, config.LLM_MAX_RETRIES + 1):
+    for attempt in range(1, cfg.LLM_MAX_RETRIES + 1):
         try:
             response = client.messages.create(
-                model=config.LLM_MODEL,
-                max_tokens=config.LLM_MAX_TOKENS,
+                model=cfg.LLM_MODEL,
+                max_tokens=cfg.LLM_MAX_TOKENS,
                 system=_SYSTEM_PROMPT,
                 messages=[{"role": "user", "content": user_msg}],
             )
@@ -85,27 +105,16 @@ def _call_api(batch_texts: List[str]) -> List[Dict]:
             # Strip any accidental markdown code fences the model may have added
             raw = re.sub(r"^```json\s*|```$", "", raw, flags=re.MULTILINE).strip()
 
-            parsed = json.loads(raw)
+            parsed = _parse_results(raw, len(batch_texts), cfg)
 
-            # Sanity check: the array must have exactly one entry per input
-            if len(parsed) == len(batch_texts):
-                return parsed
-
-            print(
-                f"[LLM] Warning: expected {len(batch_texts)} items, "
-                f"got {len(parsed)}. Retrying…"
-            )
+            return parsed
 
         except Exception as exc:
-            print(f"[LLM] Attempt {attempt}/{config.LLM_MAX_RETRIES} failed: {exc}")
-            if attempt < config.LLM_MAX_RETRIES:
+            print(f"[LLM] Attempt {attempt}/{cfg.LLM_MAX_RETRIES} failed: {exc}")
+            if attempt < cfg.LLM_MAX_RETRIES:
                 time.sleep(2 ** attempt)  # exponential backoff: 2s, 4s, 8s
 
-    # All retries exhausted — return a safe fallback so the pipeline continues
-    print("[LLM] All retries failed. Marking batch as Irrelevant.")
-    return [
-        {"related": False, "topic": "Irrelevant", "reason": "API error — fallback"}
-    ] * len(batch_texts)
+    raise RuntimeError("LLM classification failed; no results were exported.")
 
 
 # ---------------------------------------------------------------------------
@@ -115,6 +124,7 @@ def _call_api(batch_texts: List[str]) -> List[Dict]:
 def classify(
     df: pd.DataFrame,
     indices: Optional[List[int]] = None,
+    cfg=config,
 ) -> pd.DataFrame:
     """
     Classify comments using the Claude API and write results back into df.
@@ -122,7 +132,7 @@ def classify(
     Parameters
     ----------
     df      : DataFrame with a CONTENT column (index must be intact).
-    indices : Optional list of integer positional indices to classify.
+    indices : Optional list of DataFrame index labels to classify.
               If None, all rows are classified.
 
     Returns
@@ -131,24 +141,26 @@ def classify(
     and LLM_Reason columns populated for the targeted rows.
     """
     if indices is None:
-        indices = list(range(len(df)))
+        indices = df.index.tolist()
 
     print(
         f"\n[LLM] Classifying {len(indices)} comments "
-        f"(model={config.LLM_MODEL}, batch_size={config.LLM_BATCH_SIZE})…"
+        f"(model={cfg.LLM_MODEL}, batch_size={cfg.LLM_BATCH_SIZE})…"
     )
 
     # Initialise output columns if they do not exist yet
     for col in ["Kiruna_Related", "Kiruna_Topic", "Kiruna_Score", "LLM_Reason"]:
         if col not in df.columns:
-            df[col] = ""
+            df[col] = 0 if col == "Kiruna_Score" else ""
 
-    batch_size = config.LLM_BATCH_SIZE
+    batch_size = cfg.LLM_BATCH_SIZE
+    if batch_size < 1:
+        raise ValueError("LLM_BATCH_SIZE must be positive.")
 
     for start in tqdm(range(0, len(indices), batch_size), desc="LLM batches"):
         batch_idx   = indices[start : start + batch_size]
         batch_texts = df.loc[batch_idx, "CONTENT"].tolist()
-        results     = _call_api(batch_texts)
+        results     = _call_api(batch_texts, cfg)
 
         for row_idx, res in zip(batch_idx, results):
             topic   = res.get("topic",   "Irrelevant")
@@ -156,10 +168,10 @@ def classify(
 
             df.at[row_idx, "Kiruna_Related"] = "Yes" if related else "No"
             df.at[row_idx, "Kiruna_Topic"]   = topic
-            df.at[row_idx, "Kiruna_Score"]   = config.TOPIC_SCORE_MAP.get(topic, 0)
+            df.at[row_idx, "Kiruna_Score"]   = cfg.TOPIC_SCORE_MAP.get(topic, 0)
             df.at[row_idx, "LLM_Reason"]     = res.get("reason", "")
 
         # Respect API rate limits between batches
-        time.sleep(config.LLM_SLEEP_BETWEEN_BATCHES)
+        time.sleep(cfg.LLM_SLEEP_BETWEEN_BATCHES)
 
     return df

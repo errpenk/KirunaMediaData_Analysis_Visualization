@@ -1,5 +1,5 @@
-from concurrent.futures import ThreadPoolExecutor
+"""Parallel entry point using the shared language detector."""
+from detector import main
 
-with ThreadPoolExecutor(max_workers=4) as executor:
-    results = list(executor.map(detect_language, df[text_column]))
-df["detected_lang"] = results
+if __name__ == "__main__":
+    main(default_workers=4)

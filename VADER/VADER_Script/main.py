@@ -1,27 +1,3 @@
-import sys
-import subprocess
-
-
-def install_if_missing(package, import_name=None):
-    import importlib
-    try:
-        importlib.import_module(import_name or package)
-    except ImportError:
-        print(f"{package} ...")
-        subprocess.check_call([sys.executable, "-m", "pip", "install", package, "-q"])
-
-
-# Automatically install dependencies
-for pkg, imp in [
-    ("vaderSentiment", "vaderSentiment"),
-    ("langdetect", "langdetect"),
-    ("deep-translator","deep_translator"),
-    ("openpyxl", "openpyxl"),
-    ("tqdm", "tqdm"),
-]:
-    install_if_missing(pkg, imp)
-
-# import
 import config
 from loader import load_input
 from translator import detect_and_translate

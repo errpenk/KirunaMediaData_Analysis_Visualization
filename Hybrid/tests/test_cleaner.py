@@ -1,14 +1,14 @@
 """
 tests/test_cleaner.py
 ---------------------
-Unit tests for kiruna_classifier.cleaner.
+Unit tests for Hybrid.classifier.cleaner.
 
 Run with:
     pytest tests/test_cleaner.py -v
 """
 
 import pytest
-from kiruna_classifier.cleaner import (
+from Hybrid.classifier.cleaner import (
     _is_empty_or_punctuation_only,
     _is_advertisement,
     _is_structurally_meaningless,

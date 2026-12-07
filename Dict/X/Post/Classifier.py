@@ -7,7 +7,7 @@ import re
 import pandas as pd
 from typing import Tuple
 
-from keywords import (
+from Keywords import (
     DIRECT_KEYWORDS,
     NORTHERN_SWEDEN_KEYWORDS,
     MINING_KEYWORDS,

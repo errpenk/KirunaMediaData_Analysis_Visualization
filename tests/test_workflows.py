@@ -1,29 +1,18 @@
-"""Regression checks use synthetic data and mocked providers; no paid API or model download."""
+"""Regression checks use synthetic data and local analysis only."""
 import importlib
-import json
 from pathlib import Path
 import subprocess
 import sys
-from types import SimpleNamespace
 
 import pandas as pd
 import pytest
 
-from Hybrid.classifier import config, semantic_classifier, llm_classifier
-from Hybrid.classifier.pipeline import run
-from Hybrid.classifier.cleaner import _apply_filters
 from VADER.VADER_Script.sentiment import run_vader, classify
-from VADER.VADER_Script import translator
+from VADER.VADER_Script.language import prepare_english_text
 from VADER_sentiment_analysis_script import analyze_file
 from LanDect.detector import detect_languages_in_file
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def settings(**overrides):
-    values = {key: value for key, value in vars(config).items() if key.isupper()}
-    values.update(overrides)
-    return SimpleNamespace(**values)
 
 
 def local_module(monkeypatch, folder, module):
@@ -108,66 +97,6 @@ def test_sentiment_file_round_trip_and_empty(tmp_path):
         analyze_file(source, source)
 
 
-def test_translation_failure_keeps_original_and_missing_score(monkeypatch):
-    monkeypatch.setattr(translator, 'detect_language', lambda text: 'sv')
-    monkeypatch.setattr(translator.config, 'MAX_RETRIES', 1)
-    monkeypatch.setattr(translator.time, 'sleep', lambda delay: None)
-    class FailedTranslator:
-        def __init__(self, **kwargs):
-            pass
-        def translate(self, text):
-            raise RuntimeError('Test provider failure')
-    monkeypatch.setattr(translator, 'GoogleTranslator', FailedTranslator)
-    output = run_vader(translator.detect_and_translate(pd.DataFrame({'CONTENT': ['Svensk text']}), 'CONTENT'))
-    assert output['CONTENT'].tolist() == ['Svensk text']
-    assert output['translation_status'].tolist() == ['failed']
-    assert output['sentiment_label'].tolist() == ['N/A']
-
-
-def test_llm_response_validation_and_failure(monkeypatch):
-    valid = [{'related': False, 'topic': 'Mining/Industry', 'reason': 'No connection'}]
-    assert llm_classifier._parse_results(json.dumps(valid), 1)[0]['topic'] == 'Irrelevant'
-    for value in [[], {}, [{'related': 'false', 'topic': 'Irrelevant', 'reason': 'bad'}], [{'related': True, 'topic': 'unknown', 'reason': 'bad'}]]:
-        with pytest.raises(ValueError):
-            llm_classifier._parse_results(json.dumps(value), 1)
-    def fail(**kwargs):
-        raise RuntimeError('Test provider failure')
-    monkeypatch.setitem(sys.modules, 'anthropic', SimpleNamespace(Anthropic=lambda **kwargs: SimpleNamespace(messages=SimpleNamespace(create=fail))))
-    with pytest.raises(RuntimeError, match='no results were exported'):
-        llm_classifier._call_api(['Kiruna mining'], settings(ANTHROPIC_API_KEY='test-only', LLM_MAX_RETRIES=1))
-
-
-def test_llm_preserves_non_range_index(monkeypatch):
-    monkeypatch.setattr(llm_classifier, '_call_api', lambda texts, cfg: [{'related': True, 'topic': 'Mining/Industry', 'reason': 'Mining'} for _ in texts])
-    monkeypatch.setattr(llm_classifier.time, 'sleep', lambda delay: None)
-    result = llm_classifier.classify(pd.DataFrame({'CONTENT': ['LKAB mining']}, index=[10]))
-    assert result.at[10, 'Kiruna_Score'] == 4
-
-
-def test_pipeline_forwards_configuration_and_handles_empty(tmp_path, monkeypatch):
-    source, target = tmp_path / 'input.xlsx', tmp_path / 'result.xlsx'
-    cfg = settings(INPUT_FILE=str(source), OUTPUT_FILE=str(target), MODE='semantic', SEMANTIC_THRESHOLD=.8, HIGH_VALUE_THRESHOLD=5)
-    def scores(texts, passed_cfg):
-        assert passed_cfg is cfg
-        return [(.7, 'Mining/Industry') for text in texts]
-    original_score_texts = semantic_classifier.score_texts
-    monkeypatch.setattr(semantic_classifier, 'score_texts', scores)
-    for texts in [['Kiruna mining is interesting.'], []]:
-        pd.DataFrame({'CONTENT': texts}).to_excel(source, sheet_name='reply data', index=False)
-        result = run(cfg)
-        assert len(result) == len(texts)
-        assert result['Kiruna_Related'].tolist() == (['No'] if texts else [])
-        assert result['High_Value'].tolist() == (['No'] if texts else [])
-        assert target.exists()
-    assert original_score_texts([], cfg) == []
-
-
-def test_cleaner_keeps_documented_emoticons():
-    kept, deleted = _apply_filters(pd.DataFrame({'CONTENT': [':)', ':(', '...']}))
-    assert kept['CONTENT'].tolist() == [':)', ':(']
-    assert len(deleted) == 1
-
-
 @pytest.mark.parametrize('script,sheet,column,output_args,result_files', [
     ('Dict/X/Post/Main.py', 'post data', 'Title/Description', ['--output-class1', 'one.xlsx', '--output-class2', 'two.xlsx', '--output-deleted', 'deleted.xlsx', '--output-combined', 'combined.xlsx'], ['one.xlsx', 'two.xlsx', 'deleted.xlsx']),
     ('Dict/X/Reply/Main.py', 'reply data', 'Title/Description', ['--output-kept', 'kept.xlsx', '--output-deleted', 'deleted.xlsx'], ['kept.xlsx', 'deleted.xlsx']),
@@ -181,41 +110,20 @@ def test_dictionary_commands(tmp_path, script, sheet, column, output_args, resul
     assert rows == 3
 
 
-def test_multilingual_command_with_english_input(tmp_path):
+def test_configured_sentiment_command_with_english_input(tmp_path):
     pd.DataFrame({'id': [1, 2], 'content': ['I absolutely love this wonderful place and the friendly people here.', None]}).to_csv(tmp_path / 'Kiruna_file.csv', index=False)
     process = subprocess.run([sys.executable, str(ROOT / 'VADER/VADER_Script/main.py')], cwd=tmp_path, capture_output=True, text=True)
     assert process.returncode == 0, process.stderr
     output = pd.read_excel(tmp_path / 'vader_results.xlsx', keep_default_na=False)
     assert output['sentiment_label'].tolist() == ['Positive', 'N/A']
-    assert output['translation_status'].tolist() == ['original', 'missing']
+    assert output['analysis_status'].tolist() == ['ready', 'missing']
 
 
 def test_examples_do_not_execute_on_import():
     import runpy
-    for path in [*ROOT.joinpath('SemanticDect').glob('*.py'), *[ROOT / 'VADER' / name for name in ['CoreUse.py', 'LongText.py', 'instantiation.py', 'monitor.py', 'core analysis.py']]]:
+    for path in [ROOT / 'VADER' / name for name in ['CoreUse.py', 'LongText.py', 'instantiation.py', 'monitor.py', 'core analysis.py']]:
         namespace = runpy.run_path(str(path))
         assert callable(namespace['main'])
-
-
-def test_hybrid_help():
-    result = subprocess.run([sys.executable, '-m', 'Hybrid.classifier', '--help'], cwd=ROOT, capture_output=True, text=True)
-    assert result.returncode == 0, result.stderr
-    assert '--mode' in result.stdout
-
-
-def test_invalid_hybrid_thresholds_do_not_load_a_model():
-    from Hybrid.classifier.hybrid_classifier import classify as classify_hybrid
-    with pytest.raises(ValueError, match='thresholds'):
-        classify_hybrid(pd.DataFrame({'CONTENT': []}), settings(SEMANTIC_THRESHOLD=.8, HYBRID_HIGH_THRESHOLD=.4))
-
-
-@pytest.mark.parametrize('cfg,message', [
-    (settings(MODE='unknown'), 'MODE'),
-    (settings(INPUT_FILE='same.xlsx', OUTPUT_FILE='same.xlsx'), 'different'),
-])
-def test_invalid_pipeline_settings_fail_before_reading_input(cfg, message):
-    with pytest.raises(ValueError, match=message):
-        run(cfg)
 
 
 @pytest.mark.parametrize('folder,module', [('Dict/X/Post', 'Pipeline'), ('Dict/X/Reply', 'reply_pipeline'), ('Dict/Raddit/Reply', 'reply_pipeline')])
@@ -223,3 +131,57 @@ def test_dictionary_missing_columns_fail_before_classifying(monkeypatch, folder,
     pipeline = local_module(monkeypatch, folder, module)
     with pytest.raises(ValueError, match='Missing text column'):
         pipeline.run_pipeline(pd.DataFrame({'wrong_column': ['example']}))
+
+
+@pytest.fixture(autouse=True)
+def block_network(monkeypatch):
+    import socket
+    def forbidden(*args, **kwargs):
+        raise AssertionError('Network connections are forbidden in local analysis tests.')
+    monkeypatch.setattr(socket.socket, 'connect', forbidden)
+    monkeypatch.setattr(socket, 'create_connection', forbidden)
+
+
+def test_local_language_preparation_preserves_non_english_and_missing(monkeypatch):
+    from VADER.VADER_Script import language
+    monkeypatch.setattr(language, 'detect_language', lambda text: 'en' if text == 'English text' else 'sv')
+    original = pd.DataFrame({'content': ['English text', 'Svensk text', None]})
+    result = run_vader(prepare_english_text(original, 'content'))
+    assert result['content'].tolist() == original['content'].tolist()
+    assert result['analysis_status'].tolist() == ['ready', 'english_required', 'missing']
+    assert result['sentiment_label'].tolist()[1:] == ['N/A', 'N/A']
+    assert result['text_for_vader'].tolist() == ['English text', '', '']
+    assert 'analysis_status' not in original.columns
+
+
+def test_configured_pipeline_runs_without_network(tmp_path, monkeypatch):
+    main = local_module(monkeypatch, 'VADER/VADER_Script', 'main')
+    source = tmp_path / 'input.csv'
+    target = tmp_path / 'output.xlsx'
+    pd.DataFrame({'content': [
+        'I absolutely love this wonderful place and the friendly people here.',
+        'Det här är en svensk mening om staden och människorna som bor där.',
+        None,
+    ]}).to_csv(source, index=False)
+    monkeypatch.setattr(main.config, 'INPUT_FILE', str(source))
+    monkeypatch.setattr(main.config, 'OUTPUT_FILE', str(target))
+    main.main()
+    result = pd.read_excel(target, keep_default_na=False)
+    assert result['sentiment_label'].tolist() == ['Positive', 'N/A', 'N/A']
+    assert result['analysis_status'].tolist() == ['ready', 'english_required', 'missing']
+
+
+def test_no_retired_services_or_model_dependencies():
+    import ast
+    forbidden = {'anthropic', 'openai', 'sentence_transformers', 'transformers', 'torch', 'deep_translator', 'requests', 'httpx', 'nltk'}
+    for path in ROOT.rglob('*.py'):
+        if 'tests' in path.parts or '__pycache__' in path.parts:
+            continue
+        for node in ast.walk(ast.parse(path.read_text())):
+            modules = [item.name for item in node.names] if isinstance(node, ast.Import) else [node.module] if isinstance(node, ast.ImportFrom) and node.module else []
+            assert all(module.split('.')[0] not in forbidden for module in modules), path
+    requirements = (ROOT / 'requirements.txt').read_text().lower()
+    assert all(package not in requirements for package in ['anthropic', 'openai', 'sentence-transformers', 'deep-translator', 'torch', 'nltk'])
+    assert not (ROOT / 'Hybrid').exists()
+    assert not (ROOT / 'SemanticDect').exists()
+    assert not (ROOT / 'VADER/VADER_Script/translator.py').exists()

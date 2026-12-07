@@ -4,5 +4,3 @@ openpyxl
 xlrd
 langdetect
 vaderSentiment
-deep-translator
-tqdm

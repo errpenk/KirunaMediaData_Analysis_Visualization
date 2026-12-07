@@ -30,15 +30,15 @@ def run_pipeline(
     """
     scores, decisions, topics_list, reasons = [], [], [], []
 
+    if content_col not in df.columns:
+        raise ValueError(f"Missing text column: {content_col}")
+
     for text in df[content_col]:
         score, decision, topics, reason = classify_reply(text)
         scores.append(score)
         decisions.append(decision)
         topics_list.append(", ".join(topics) if topics else "")
         reasons.append(reason)
-
-    if content_col not in df.columns:
-        raise ValueError(f"Missing text column: {content_col}")
 
     df = df.copy()
     df["Kiruna_Score"] = scores

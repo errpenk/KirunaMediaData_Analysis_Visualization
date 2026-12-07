@@ -216,3 +216,10 @@ def test_invalid_hybrid_thresholds_do_not_load_a_model():
 def test_invalid_pipeline_settings_fail_before_reading_input(cfg, message):
     with pytest.raises(ValueError, match=message):
         run(cfg)
+
+
+@pytest.mark.parametrize('folder,module', [('Dict/X/Post', 'Pipeline'), ('Dict/X/Reply', 'reply_pipeline'), ('Dict/Raddit/Reply', 'reply_pipeline')])
+def test_dictionary_missing_columns_fail_before_classifying(monkeypatch, folder, module):
+    pipeline = local_module(monkeypatch, folder, module)
+    with pytest.raises(ValueError, match='Missing text column'):
+        pipeline.run_pipeline(pd.DataFrame({'wrong_column': ['example']}))

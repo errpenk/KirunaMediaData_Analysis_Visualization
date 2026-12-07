@@ -21,6 +21,8 @@ def run_classification(df: pd.DataFrame) -> pd.DataFrame:
     If BODY_COL exists, combine the title and body for evaluation;
     If it does not exist, use only the title.
     """
+    if TITLE_COL not in df.columns:
+        raise ValueError(f"Missing title column: {TITLE_COL}")
     has_body = BODY_COL is not None and BODY_COL in df.columns
 
     if has_body:

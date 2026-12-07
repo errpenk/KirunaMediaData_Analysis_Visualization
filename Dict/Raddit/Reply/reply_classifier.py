@@ -3,6 +3,7 @@
 # Returns a Kiruna_Score (0-5), matched topic, and delete recommendation
 
 import re
+import pandas as pd
 from typing import Tuple
 
 from reply_keywords import (
@@ -159,7 +160,7 @@ def recommend_deletion(score: int, content: str) -> Tuple[str, str]:
 
 # main classification entry point
 
-def classify_reply(content: str) -> Tuple[bool, str, str, int, str, str]:
+def classify_reply(content: str) -> Tuple[bool, str, str, int, str, str, str]:
     """
     Returns
     -------
@@ -174,6 +175,7 @@ def classify_reply(content: str) -> Tuple[bool, str, str, int, str, str]:
         delete_recommend  : str   Yes / No
         final_reason      : str   reason for delete recommendation
     """
+    content = "" if pd.isna(content) else str(content).strip()
     # initial noise filter
     noisy, initial_reason = should_delete_noise(content)
     if noisy:

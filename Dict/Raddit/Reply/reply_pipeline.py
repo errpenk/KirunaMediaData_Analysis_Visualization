@@ -39,6 +39,9 @@ def run_pipeline(
         [], [], [], [], [], [], []
     )
 
+    if content_col not in df.columns:
+        raise ValueError(f"Missing text column: {content_col}")
+
     for content in df[content_col]:
         keep, init_r, topic, score, hv, rec, fin_r = classify_reply(content)
         keeps.append(keep)
@@ -48,9 +51,6 @@ def run_pipeline(
         high_values.append(hv)
         recs.append(rec)
         final_reasons.append(fin_r)
-
-    if content_col not in df.columns:
-        raise ValueError(f"Missing text column: {content_col}")
 
     df = df.copy()
     df["_keep"] = pd.Series(keeps, index=df.index, dtype=bool)

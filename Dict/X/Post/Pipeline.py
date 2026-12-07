@@ -34,6 +34,9 @@ def run_pipeline(
     df_deleted : Classification 0 (deleted) with reason column
     """
     labels, reasons = [], []
+    if content_col not in df.columns:
+        raise ValueError(f"Missing text column: {content_col}")
+
     for text in df[content_col]:
         label, reason = classify(text)
         labels.append(label)

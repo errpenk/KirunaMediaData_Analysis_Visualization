@@ -185,3 +185,100 @@ def test_no_retired_services_or_model_dependencies():
     assert not (ROOT / 'Hybrid').exists()
     assert not (ROOT / 'SemanticDect').exists()
     assert not (ROOT / 'VADER/VADER_Script/translator.py').exists()
+
+
+def test_cli_scores_reviewed_translations_without_a_model(tmp_path):
+    source, target = tmp_path / 'mixed.csv', tmp_path / 'scores.xlsx'
+    english = 'I absolutely love the beautiful streets and friendly people in this city.'
+    original = ['我非常喜欢这座城市和这里的居民。', english, '这里的冬天实在太冷了。', None]
+    pd.DataFrame({'source': original, 'reviewed': [english, 'I hate it.', None, english]}).to_csv(source, index=False)
+    process = subprocess.run(
+        [sys.executable, str(ROOT / 'VADER_sentiment_analysis_script.py'),
+         '--input', str(source), '--output', str(target), '--column', 'source',
+         '--translation-column', 'reviewed'], capture_output=True, text=True)
+    assert process.returncode == 0, process.stderr
+    result = pd.read_excel(target, keep_default_na=False)
+    assert result['source'].tolist() == original[:3] + ['']
+    assert result['analysis_status'].tolist() == ['provided', 'ready', 'english_required', 'missing']
+    assert result['text_for_vader'].tolist() == [english, english, '', '']
+    assert result['sentiment'].tolist() == ['Positive', 'Positive', 'Unknown', 'Unknown']
+    assert result['vader_compound'].tolist()[2:] == ['', '']
+
+
+def test_translation_configuration_errors_are_explicit(tmp_path):
+    df = pd.DataFrame({'source': ['Svenska']})
+    with pytest.raises(ValueError, match='Missing translation column'):
+        prepare_english_text(df, 'source', translation_column='en')
+    with pytest.raises(ValueError, match='must be different'):
+        prepare_english_text(df, 'source', translation_column='source')
+    with pytest.raises(ValueError, match='Missing local M2M100'):
+        prepare_english_text(df, 'source', model_dir=tmp_path)
+
+
+def test_local_translation_statuses_and_row_order(monkeypatch):
+    from VADER.VADER_Script import language
+    calls = []
+
+    class LocalModel:
+        def __init__(self, path):
+            assert path == 'local'
+
+        def translate(self, text, lang):
+            calls.append(text)
+            if text == 'error':
+                raise RuntimeError('translation failed')
+            return {'sv': 'I hate the terrible noise.', 'same': 'same',
+                    'unsupported': None, 'incomplete': '', 'foreign': 'svenska'}[text]
+
+    monkeypatch.setattr(language, 'OfflineTranslator', LocalModel)
+    monkeypatch.setattr(language, 'detect_language',
+                        lambda s: 'unknown' if s == '?' else 'en' if s.startswith('I ') else 'sv')
+    source = ['sv', 'sv', 'provided', 'same', 'error', 'unsupported', 'incomplete', 'foreign', '?']
+    df = pd.DataFrame({'text': source, 'en': [None, None, 'I love it!'] + [None] * 6},
+                      index=range(5, 14))
+    result = run_vader(prepare_english_text(df, 'text', translation_column='en', model_dir='local'))
+    assert list(result.index) == list(df.index)
+    assert calls == ['sv', 'same', 'error', 'unsupported', 'incomplete', 'foreign']
+    assert result['analysis_status'].tolist() == [
+        'translated', 'translated', 'provided', 'translation_unverified', 'translation_failed',
+        'unsupported_language', 'translation_failed', 'translation_unverified', 'unknown_language']
+    assert result['sentiment_label'].tolist() == ['Negative', 'Negative', 'Positive'] + ['N/A'] * 6
+    assert result['vader_compound'].iloc[3:].isna().all()
+
+
+def test_local_m2m100_chunks_and_rejects_truncated_output():
+    from types import SimpleNamespace
+    from VADER.VADER_Script.offline_translation import OfflineTranslator
+    translator = OfflineTranslator.__new__(OfflineTranslator)
+    translator.tags = {'__zh__'}
+    translator.tokenizer = SimpleNamespace(encode=lambda text, out_type: ['▁word'] * 250,
+                                           decode=lambda tokens: ' '.join(tokens))
+    predictions = [SimpleNamespace(hypotheses=[['__en__', word, '</s>']]) for word in ('first', 'last')]
+
+    def predict(sources, **options):
+        assert len(sources) == 2
+        assert all(row[0] == '__zh__' and row[-1] == '</s>' for row in sources)
+        assert sum(len(row)-2 for row in sources) == 250
+        assert options['target_prefix'] == [['__en__'], ['__en__']]
+        return predictions
+
+    translator.model = SimpleNamespace(translate_batch=predict)
+    assert translator.translate('input', 'zh-cn') == 'first last'
+    assert translator.translate('input', 'unsupported') is None
+    predictions[-1].hypotheses[0].pop()
+    assert translator.translate('input', 'zh-tw') == ''
+
+
+def test_configured_translation_column(tmp_path, monkeypatch):
+    from VADER.VADER_Script import main
+    source, target = tmp_path / 'input.csv', tmp_path / 'result.xlsx'
+    pd.DataFrame({'content': ['Det här är en svensk mening om staden och människorna som bor där.'],
+                  'english': ['I really like this beautiful city and the friendly people here.']}).to_csv(source, index=False)
+    monkeypatch.setattr(main.config, 'INPUT_FILE', str(source))
+    monkeypatch.setattr(main.config, 'OUTPUT_FILE', str(target))
+    monkeypatch.setattr(main.config, 'TRANSLATION_COLUMN', 'english')
+    main.main()
+    result = pd.read_excel(target)
+    assert result.loc[0, 'analysis_status'] == 'provided'
+    assert result.loc[0, 'sentiment_label'] == 'Positive'
+    assert result.loc[0, 'text_for_vader'] == result.loc[0, 'english']

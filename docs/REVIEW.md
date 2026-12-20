@@ -15,7 +15,7 @@ Current structure:
 
 Earlier repairs corrected broken imports, missing Reddit post configuration, empty-table handling, nullable text on pandas 2/3, and missing-column validation. Dependency installation is explicit, scripts are import-safe, and the template uses its existing stylesheet. The Reddit post confidence rule follows its historical implementation and is not a calibrated probability.
 
-The earlier neural classification, embeddings and translation integrations were removed. The optional MyMemory adapter now requires an explicit API or CLI choice. The default workflow stays local. No corpus or previously generated result was modified.
+The former neural classification, embedding examples, external translation, credentials, retry settings, and associated dependencies/tests have been removed. No corpus or previously generated result was modified.
 
 Validation uses synthetic CSV/XLSX fixtures, simulated model outputs, real command-line entry points, missing/empty inputs, and local sentiment checks. In-process tests block network connections; static checks verify that retired service/model dependencies are absent. CI runs tests and undefined-name/syntax checks on Python 3.10 and 3.13.
 

@@ -116,6 +116,6 @@ def analyze_batches(texts, *, translator=None, reviewed=None):
 
 
 def analyze(texts, *, translator=None, reviewed=None):
-    """Detect, translate if configured and score. Never sends data by default."""
+    """Detect, translate if configured and score. The built-in translator works offline."""
     return next(rows for rows in analyze_batches(texts, translator=translator, reviewed=reviewed)
                 if rows is not None)

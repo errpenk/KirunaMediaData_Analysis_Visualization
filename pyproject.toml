@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "text-analysis-toolkit"
-version = "1.0.0"
+version = "1.0.1"
 description = "Language detection, optional English translation and VADER scoring"
 requires-python = ">=3.10"
 dependencies = ["langdetect==1.0.9", "vaderSentiment==3.3.2"]

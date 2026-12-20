@@ -9,8 +9,8 @@ The repository also includes the Kiruna research rules for X and Reddit and a st
 Use Python 3.10+ and a virtual environment.
 
 ```sh
-git clone https://github.com/errpenk/Text-Analysis-Toolkit.git
-cd Text-Analysis-Toolkit
+git clone https://github.com/errpenk/text-analysis-toolkit.git
+cd text-analysis-toolkit
 python -m venv .venv
 source .venv/bin/activate  # Windows: .venv\Scripts\activate
 python -m pip install -r requirements.txt

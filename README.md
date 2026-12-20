@@ -16,8 +16,6 @@ source .venv/bin/activate  # Windows: .venv\Scripts\activate
 python -m pip install -r requirements.txt
 ```
 
-If you cloned the former Kiruna repository, update the existing checkout with `git remote set-url origin https://github.com/errpenk/text-analysis-toolkit.git`. The directory can keep its current name.
-
 ## Quick start
 
 Save the following UTF-8 sample as `feedback.csv` in the repository root. Each row represents one comment.

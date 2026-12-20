@@ -15,5 +15,7 @@ jobs:
           python-version: ${{ matrix.python }}
           cache: pip
       - run: pip install -r requirements-dev.txt
+      - run: pip install .
+      - run: cd "$RUNNER_TEMP" && python -c "from text_analysis_toolkit import analyze; assert analyze(['I love this wonderful place.'])[0]['sentiment'] == 'Positive'"
       - run: python -m pytest -q
       - run: ruff check --select F821,F822,E9 .

@@ -8,6 +8,8 @@ if __package__:
     from .sentiment import run_vader
     from .exporter import save_results
 else:
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     import config
     from loader import load_input
     from language import prepare_english_text

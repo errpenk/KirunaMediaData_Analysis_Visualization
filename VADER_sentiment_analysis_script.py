@@ -1,4 +1,4 @@
-"""Score CSV/XLSX/XLS text with VADER and optional offline translation."""
+"""Score CSV/XLSX/XLS text with VADER and optional translation."""
 import argparse
 from pathlib import Path
 
@@ -13,7 +13,7 @@ OUTPUT_FILE = "KIRUNA_VADER_RESULTS.xlsx"
 TEXT_COLUMN = "CONTENT"
 
 
-def analyze_file(input_file, output_file, text_column=TEXT_COLUMN, *, translation_column=None, model_dir=None):
+def analyze_file(input_file, output_file, text_column=TEXT_COLUMN, *, translation_column=None, model_dir=None, mymemory=False):
     source, target = Path(input_file), Path(output_file)
     if source.resolve() == target.resolve():
         raise ValueError("Input and output files must be different.")
@@ -22,8 +22,8 @@ def analyze_file(input_file, output_file, text_column=TEXT_COLUMN, *, translatio
     df = load_input(source)
     if text_column not in df.columns:
         raise ValueError(f"Missing text column: {text_column}")
-    if translation_column is not None or model_dir is not None:
-        prepared = prepare_english_text(df, text_column, translation_column=translation_column, model_dir=model_dir)
+    if translation_column is not None or model_dir is not None or mymemory:
+        prepared = prepare_english_text(df, text_column, translation_column=translation_column, model_dir=model_dir, mymemory=mymemory)
         result = run_vader(prepared).drop(columns=["sentiment"], errors="ignore")
     else:
         # Keep the original CLI contract for already-English files, including short texts.
@@ -47,10 +47,13 @@ def main():
     parser.add_argument("--output", default=OUTPUT_FILE)
     parser.add_argument("--column", default=TEXT_COLUMN)
     parser.add_argument("--translation-column", help="Column containing reviewed English translations")
-    parser.add_argument("--model-dir", help="Existing local M2M100 CTranslate2 model directory")
+    provider = parser.add_mutually_exclusive_group()
+    provider.add_argument("--mymemory", action="store_true",
+                          help="Send non-English text to the external MyMemory API. Public inputs only.")
+    provider.add_argument("--model-dir", help="Existing local M2M100 CTranslate2 model directory")
     args = parser.parse_args()
     analyze_file(args.input, args.output, args.column,
-                 translation_column=args.translation_column, model_dir=args.model_dir)
+                 translation_column=args.translation_column, model_dir=args.model_dir, mymemory=args.mymemory)
 
 
 if __name__ == "__main__":

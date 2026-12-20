@@ -2,7 +2,7 @@
 
 Analyze comments, survey responses, reviews and other short texts locally with Python. Detect languages, use reviewed translations or an optional offline model, and score English sentiment with VADER. The language and sentiment tools accept your own text column.
 
-The repository also includes the Kiruna research rules for X and Reddit and a static HTML report template. The Kiruna Archive workspace uses an adapted subset of the rules. No dataset or model weights are bundled.
+The repository also includes the Kiruna research rules for X and Reddit and a static HTML report template. Kiruna Archive uses the Python package for language detection, translation and VADER. The site keeps its own topic and relevance rules. No dataset or model weights are bundled.
 
 ## Setup
 
@@ -15,6 +15,25 @@ python -m venv .venv
 source .venv/bin/activate  # Windows: .venv\Scripts\activate
 python -m pip install -r requirements.txt
 ```
+
+## Install the Python package
+
+Applications can install just the analysis engine from this checkout with `python -m pip install .`. The core package does not require pandas, a model download, an account or an API key. It works offline with English or reviewed translations.
+
+```python
+from text_analysis_toolkit import analyze
+
+rows = analyze(["I love this library.", "Jag gillar biblioteket."],
+               reviewed=[None, "I like the library."])
+print([(row["analysis_status"], row["sentiment"]) for row in rows])
+```
+
+For automatic translation, choose one of the following options.
+
+* **Small public samples.** Pass `translator=MyMemoryTranslator()` to `analyze` after importing the class from `text_analysis_toolkit`. This explicitly sends non-English segments and language codes to an external service in HTTPS query strings. URLs may be logged. Never send confidential, personal or unpublished text. The [anonymous allowance](https://mymemory.translated.net/doc/usagelimits.php) is 5,000 characters per day, potentially shared by users of an IP address. Each request uses [at most 500 UTF-8 bytes](https://mymemory.translated.net/doc/spec.php). The package only reads translations and never contributes translation pairs. A quota error or incomplete translation leaves affected rows unscored.
+* **Private or larger datasets.** Install with `python -m pip install ".[offline]"` and run `python -m text_analysis_toolkit.prepare_model models/m2m100` once. The installer verifies the pinned files by SHA-256 (about 496 MB total). Pass `translator=OfflineTranslator("models/m2m100")`. Model inference stays local. There is no automatic switch to online translation.
+
+Both paths deduplicate source text within one call, preserve row order and check that each machine translation changed and was identified as English. The application API returns `Unscored` with null scores on failure. The streaming API `analyze_batches` yields progress pulses (`None`) followed by the complete row list.
 
 ## Quick start
 
@@ -42,14 +61,14 @@ Run commands from the repository root. Paths are relative to your current direct
 | --- | --- | --- |
 | Language detection | `python LanDect/detector.py input.xlsx --column CONTENT --workers 4` | CSV/XLSX; writes `input_with_lang.xlsx` |
 | English sentiment | `python VADER_sentiment_analysis_script.py --input input.xlsx --column CONTENT --output sentiment.xlsx` | English CSV/XLSX/XLS input; CSV/XLSX output |
-| Multilingual sentiment | `python VADER_sentiment_analysis_script.py --input input.xlsx --column CONTENT --translation-column English --output scores.xlsx` | Use a reviewed English column or a local model as described below |
+| Multilingual sentiment | `python VADER_sentiment_analysis_script.py --input input.xlsx --column CONTENT --translation-column English --output scores.xlsx` | Use reviewed English, an offline model or the optional online translator |
 | Configured sentiment | `python VADER/VADER_Script/main.py` | Edit `VADER/VADER_Script/config.py`; XLSX output with language/status columns |
 
 CSV columns are read as text so identifiers such as `001` retain their leading zeros. Literal `NA` and `NULL` remain text. Use empty cells for missing values. Use XLSX for spreadsheet viewing, especially when text starts with `=`. A CSV reader may infer numeric types or formulas when opening raw CSV files.
 
 ## Offline translation before VADER
 
-The original English command still expects English input. For mixed-language data choose one or both options below. The configured script supports the same settings in `VADER/VADER_Script/config.py`.
+The original English command still expects English input. For mixed-language data, use a reviewed English column, a local model or both. The configured script supports these settings in `VADER/VADER_Script/config.py`. For public inputs only, the CLI also supports `--mymemory` in place of `--model-dir`. This explicitly enables external translation under the limits above.
 
 | Option | Config setting | What to provide |
 | --- | --- | --- |
@@ -66,7 +85,7 @@ The pipeline preserves the original rows. It writes the detected source language
 
 - `ready` means the detector identified English. VADER uses the original text.
 - `provided` means the selected translation column supplied a nonempty value. Check this column first because the workflow trusts it as English.
-- `translated` means the local model filled a gap and the resulting text passed a second English language check.
+- `translated` means the selected translator filled a gap and the resulting text passed a second English language check.
 - `missing`, `english_required`, `unknown_language`, `unsupported_language`, `translation_failed` and `translation_unverified` have no score. The CLI labels these rows `Unknown` and the configured script uses `N/A`.
 
 VADER labels compound scores of at least 0.05 positive and at most −0.05 negative. Other scored values are neutral. Report original and translated counts separately. Short comments, names, irony and mixed languages can affect both detection and sentiment. Review a sample of the translations before interpreting results.

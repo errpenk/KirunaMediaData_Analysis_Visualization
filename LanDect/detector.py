@@ -5,18 +5,14 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pandas as pd
-from langdetect import detect, DetectorFactory, LangDetectException
-
-DetectorFactory.seed = 0
+if not __package__:
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from text_analysis_toolkit import detect_language as detect_text
 
 
 def detect_language(text):
-    if pd.isna(text) or not str(text).strip():
-        return "unknown"
-    try:
-        return detect(str(text))
-    except LangDetectException:
-        return "unknown"
+    return detect_text("" if pd.isna(text) else str(text))
 
 
 def detect_languages_in_file(file_path, text_column, batch_size=500, workers=1):

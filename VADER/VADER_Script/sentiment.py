@@ -1,37 +1,15 @@
-# VADER
+"""Keep the historical spreadsheet column names and missing-value label."""
 import pandas as pd
-from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
+from text_analysis_toolkit import classify as classify_score, score_english
 
 
-def _scores(text: str, analyzer: SentimentIntensityAnalyzer) -> dict:
-    """Returns a VADER four-score for a single text"""
-    if pd.isna(text) or not str(text).strip():
-        return {"neg": None, "neu": None, "pos": None, "compound": None}
-    return analyzer.polarity_scores(str(text))
-
-
-def classify(compound) -> str:
-    """Return the sentiment label based on the compound value"""
-    if pd.isna(compound):
-        return "N/A"
-    if compound >= 0.05:
-        return "Positive"
-    elif compound <= -0.05:
-        return "Negative"
-    return "Neutral"
+def classify(compound):
+    return "N/A" if pd.isna(compound) else classify_score(compound)
 
 
 def run_vader(df: pd.DataFrame) -> pd.DataFrame:
-    """
-    Perform VADER analysis on df['text_for_vader']
-    Add the following columns: vader_neg, vader_neu, vader_pos, vader_compound, and sentiment_label
-    """
-    analyzer = SentimentIntensityAnalyzer()
-    results = df["text_for_vader"].apply(lambda t: _scores(t, analyzer))
-
-    df["vader_neg"] = results.apply(lambda x: x["neg"])
-    df["vader_neu"] = results.apply(lambda x: x["neu"])
-    df["vader_pos"] = results.apply(lambda x: x["pos"])
-    df["vader_compound"] = results.apply(lambda x: x["compound"])
-    df["sentiment_label"] = df["vader_compound"].apply(classify)
+    rows = [score_english("" if pd.isna(value) else str(value)) for value in df["text_for_vader"]]
+    for dest, key in (("neg", "negative"), ("neu", "neutral"), ("pos", "positive"), ("compound", "compound")):
+        df["vader_" + dest] = [r[key] for r in rows]
+    df["sentiment_label"] = [classify(r["compound"]) for r in rows]
     return df

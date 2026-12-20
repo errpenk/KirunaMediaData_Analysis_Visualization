@@ -39,8 +39,14 @@ def _format_workbook(path: str):
     wb.save(path)
 
 
+def write_xlsx(df, path):
+    """Treat user text as literal content, including strings beginning with '='."""
+    with pd.ExcelWriter(path, engine="xlsxwriter",
+                        engine_kwargs={"options": {"strings_to_formulas": False, "strings_to_urls": False}}) as writer:
+        df.to_excel(writer, index=False)
+
+
 def save_results(df: pd.DataFrame, output_path: str):
-    """saved as XLSX"""
-    df.to_excel(output_path, index=False, engine="openpyxl")
+    write_xlsx(df, output_path)
     _format_workbook(output_path)
     print(f"\nsaved to：{output_path}")

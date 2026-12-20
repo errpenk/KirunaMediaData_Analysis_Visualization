@@ -1,6 +1,7 @@
 pandas
 numpy
 openpyxl
+XlsxWriter
 xlrd
 langdetect
 vaderSentiment

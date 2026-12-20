@@ -8,13 +8,15 @@ from Classifier import classify
 
 
 def load_data(file_path: str, sheet_name: str = "post data") -> pd.DataFrame:
-    df = pd.read_excel(file_path, sheet_name=sheet_name)
+    df = pd.read_excel(file_path, dtype=object, keep_default_na=False, sheet_name=sheet_name)
     print(f"Loaded {len(df):,} rows from '{sheet_name}'")
     return df
 
 
 def save_data(df: pd.DataFrame, file_path: str) -> None:
-    df.to_excel(file_path, index=False)
+    with pd.ExcelWriter(file_path, engine="xlsxwriter",
+                        engine_kwargs={"options": {"strings_to_formulas": False, "strings_to_urls": False}}) as writer:
+        df.to_excel(writer, index=False)
     print(f"Saved {len(df):,} rows → {file_path}")
 
 

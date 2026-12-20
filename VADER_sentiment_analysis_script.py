@@ -3,6 +3,7 @@ import argparse
 from pathlib import Path
 
 import pandas as pd
+from VADER.VADER_Script.exporter import write_xlsx
 from VADER.VADER_Script.language import prepare_english_text
 from VADER.VADER_Script.loader import load_input
 from VADER.VADER_Script.sentiment import run_vader
@@ -34,7 +35,7 @@ def analyze_file(input_file, output_file, text_column=TEXT_COLUMN, *, translatio
     if target.suffix.lower() == ".csv":
         result.to_csv(target, index=False, encoding="utf-8-sig")
     else:
-        result.to_excel(target, index=False)
+        write_xlsx(result, target)
     print(result["sentiment"].value_counts(dropna=False).to_string())
     print(f"Saved: {target}")
     return result

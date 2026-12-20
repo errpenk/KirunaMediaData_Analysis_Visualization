@@ -24,9 +24,9 @@ def detect_languages_in_file(file_path, text_column, batch_size=500, workers=1):
         raise ValueError("batch_size and workers must be positive.")
     path = Path(file_path)
     if path.suffix.lower() == ".csv":
-        df = pd.read_csv(path)
+        df = pd.read_csv(path, dtype=str, keep_default_na=False, skip_blank_lines=False)
     elif path.suffix.lower() == ".xlsx":
-        df = pd.read_excel(path)
+        df = pd.read_excel(path, dtype=object, keep_default_na=False)
     else:
         raise ValueError("Use a CSV or XLSX input file.")
     if text_column not in df.columns:
@@ -40,7 +40,9 @@ def detect_languages_in_file(file_path, text_column, batch_size=500, workers=1):
             results = list(executor.map(detect_language, df[text_column]))
     df["detected_lang"] = results
     output = path.with_name(path.stem + "_with_lang.xlsx")
-    df.to_excel(output, index=False)
+    with pd.ExcelWriter(output, engine="xlsxwriter",
+                        engine_kwargs={"options": {"strings_to_formulas": False, "strings_to_urls": False}}) as writer:
+        df.to_excel(writer, index=False)
     print(df["detected_lang"].value_counts().to_string())
     print(f"Saved: {output}")
     return df

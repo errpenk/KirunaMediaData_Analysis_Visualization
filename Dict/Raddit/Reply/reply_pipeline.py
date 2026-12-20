@@ -9,7 +9,9 @@ from reply_keywords import KEEP_SCORE_THRESHOLD
 
 
 def load_data(file_path: str, sheet_name: str = "reply data") -> pd.DataFrame:
-    df = pd.read_excel(file_path, sheet_name=sheet_name)
+    df = pd.read_excel(file_path, dtype=object, keep_default_na=False, sheet_name=sheet_name)
+    if "CONTENT" not in df.columns:
+        raise ValueError("Missing text column: CONTENT")
     df["CONTENT"] = df["CONTENT"].fillna("").astype(str)
     print(f"Loaded {len(df):,} rows from sheet '{sheet_name}'")
     return df
@@ -17,7 +19,8 @@ def load_data(file_path: str, sheet_name: str = "reply data") -> pd.DataFrame:
 
 def save_data(df_annotated: pd.DataFrame, df_deleted: pd.DataFrame, output_file: str) -> None:
     """Save annotated (kept) rows and deleted rows to two sheets in one XLSX."""
-    with pd.ExcelWriter(output_file, engine="openpyxl") as writer:
+    with pd.ExcelWriter(output_file, engine="xlsxwriter",
+                        engine_kwargs={"options": {"strings_to_formulas": False, "strings_to_urls": False}}) as writer:
         df_annotated.to_excel(writer, sheet_name="reply data", index=False)
         df_deleted.to_excel(writer, sheet_name="deleted", index=False)
     print(f"Saved to {output_file}")

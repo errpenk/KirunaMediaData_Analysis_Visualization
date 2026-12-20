@@ -1,3 +1,4 @@
 pandas
 langdetect
 openpyxl
+XlsxWriter

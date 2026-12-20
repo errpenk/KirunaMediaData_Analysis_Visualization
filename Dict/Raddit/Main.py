@@ -8,7 +8,7 @@ from PostConfig import INPUT_FILE, OUTPUT_FILE, SHEET_NAME, TITLE_COL, BODY_COL
 # Load
 
 def load_data(file_path: str, sheet_name: str) -> pd.DataFrame:
-    df = pd.read_excel(file_path, sheet_name=sheet_name, engine='openpyxl')
+    df = pd.read_excel(file_path, dtype=object, keep_default_na=False, sheet_name=sheet_name, engine='openpyxl')
     print(f"Load Finished：{len(df)} records")
     return df
 
@@ -42,7 +42,7 @@ def run_classification(df: pd.DataFrame) -> pd.DataFrame:
     # Keep indicator: Both category 1 and 2 are retained.
     df['Keep'] = df['Cleaned_Category'].isin([1, 2])
 
-    print("Finshed")
+    print("Finished")
     return df
 
 
@@ -94,7 +94,8 @@ def save_results(df: pd.DataFrame, output_path: str):
     'All Posts': Full data (including category columns)
     'Kept Posts': Only retain data from categories 1 & 2 for direct use in subsequent analysis
     """
-    with pd.ExcelWriter(output_path, engine='openpyxl') as writer:
+    with pd.ExcelWriter(output_path, engine="xlsxwriter",
+                        engine_kwargs={"options": {"strings_to_formulas": False, "strings_to_urls": False}}) as writer:
         df.to_excel(writer, sheet_name='All Posts', index=False)
         df[df['Keep']].to_excel(writer, sheet_name='Kept Posts', index=False)
 

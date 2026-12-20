@@ -1,5 +1,9 @@
 # Review notes
 
+The language and VADER workflows can analyze text from any subject. The supplied dictionary classifiers are a Kiruna case study. The HTML report is a template.
+
+CSV readers retain blank rows and literal strings such as `NA`, `NULL` and zero-padded identifiers. Excel readers preserve text cells. XLSX exports use XlsxWriter with automatic conversion of strings to formulas and hyperlinks disabled. Existing CSV outputs remain plain data files. Regression tests cover the detection, sentiment and formatted Excel paths.
+
 Scope: a local research toolkit, normally run by one analyst on Excel/CSV files. Supported workflows use dictionary rules, local language detection, and the VADER sentiment lexicon. No external service calls or neural model downloads are needed at runtime.
 
 Current structure:

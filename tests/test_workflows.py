@@ -282,3 +282,38 @@ def test_configured_translation_column(tmp_path, monkeypatch):
     assert result.loc[0, 'analysis_status'] == 'provided'
     assert result.loc[0, 'sentiment_label'] == 'Positive'
     assert result.loc[0, 'text_for_vader'] == result.loc[0, 'english']
+
+
+@pytest.mark.parametrize('kind', ['xlsx', 'csv'])
+def test_text_inputs_keep_literal_cells_and_string_ids(tmp_path, kind):
+    from openpyxl import Workbook, load_workbook
+    from VADER.VADER_Script.exporter import save_results
+
+    source = tmp_path / f'records.{kind}'
+    rows = [('001', 'NA'), ('002', 'NULL'), ('003', '=1+1'), ('004', 'https://example.org')]
+    if kind == 'csv':
+        source.write_text('id,text\n' + ''.join(f'{key},{value}\n' for key, value in rows), encoding='utf-8')
+    else:
+        book = Workbook()
+        book.active.append(['id', 'text'])
+        for row in rows:
+            book.active.append(row)
+        book.active['B4'].data_type = 's'
+        book.save(source)
+    scored = analyze_file(source, tmp_path / 'scores.xlsx', 'text')
+    assert list(zip(scored.id, scored.text)) == rows
+    detect_languages_in_file(source, 'text')
+    save_results(scored, tmp_path / 'formatted.xlsx')
+    for output in ['records_with_lang.xlsx', 'scores.xlsx', 'formatted.xlsx']:
+        sheet = load_workbook(tmp_path / output).active
+        assert list(sheet.iter_rows(min_row=2, max_col=2, values_only=True)) == rows
+        assert sheet['B4'].data_type == 's'
+        assert sheet['B5'].hyperlink is None
+
+
+def test_csv_blank_lines_do_not_shift_scores(tmp_path):
+    source = tmp_path / 'comments.csv'
+    source.write_text('text\nI love it!\n\nI hate it.\n', encoding='utf-8')
+    result = analyze_file(source, tmp_path / 'scores.csv', 'text')
+    assert result.sentiment.tolist() == ['Positive', 'Unknown', 'Negative']
+    assert len(detect_languages_in_file(source, 'text')) == 3
